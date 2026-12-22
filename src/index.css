@@ -1,0 +1,84 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-sans: "Public Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  --color-cream: #f7f3ea;
+  --color-cream-soft: #fcfaf5;
+  --color-surface: #fffdf9;
+  --color-line: #e4ddd0;
+  --color-line-strong: #cfc6b5;
+
+  --color-ink: #132a2e;
+  --color-ink-muted: #4b6165;
+  --color-ink-subtle: #667b7e;
+
+  --color-teal-deep: #0b4f52;
+  --color-teal-brand: #0f6b6e;
+  --color-teal-hover: #0c585b;
+  --color-teal-soft: #e5f1f0;
+  --color-teal-border: #bdd6d5;
+
+  --color-status-given: #15623b;
+  --color-status-given-bg: #e7f4ec;
+  --color-status-given-border: #b8dfc6;
+
+  --color-status-pending: #8d4a00;
+  --color-status-pending-bg: #fdf1dc;
+  --color-status-pending-border: #eccb92;
+
+  --color-status-alert: #9f1c1c;
+  --color-status-alert-bg: #fcebeb;
+  --color-status-alert-border: #e9b9b9;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--color-cream);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    color: var(--color-ink);
+    text-wrap: balance;
+  }
+
+  button,
+  [role="button"] {
+    cursor: pointer;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--color-teal-brand);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

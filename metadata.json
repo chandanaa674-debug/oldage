@@ -1,0 +1,6 @@
+{
+  "name": "MedMinder",
+  "description": "Medication and resident management web application for old age homes with role-based access, daily dose tracking, allergy safety checks, audit logs, and PDF reports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
