@@ -1,0 +1,111 @@
+/**
+ * MedMinder Firestore Security Rules — Dirty Dozen Verification Matrix
+ *
+ * Run against the Firebase Local Emulator Suite when testing rules locally:
+ *   npx firebase emulators:exec --only firestore "npx tsx firestore.rules.test.ts"
+ */
+
+export const DIRTY_DOZEN_CASES = [
+  {
+    id: 1,
+    name: 'Unverified Admin Spoof',
+    path: '/patients/p1',
+    op: 'get',
+    auth: { uid: 'spoof', email: 'chandanaa674@gmail.com', email_verified: false },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 2,
+    name: 'Self-Assigned Admin Role',
+    path: '/users/caretaker-uid',
+    op: 'create',
+    auth: { uid: 'caretaker-uid', email: 'ct@example.com', email_verified: true },
+    payload: { email: 'ct@example.com', name: 'CT', role: 'admin', active: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 3,
+    name: 'Ghost Shadow Field on Doctor',
+    path: '/doctors/doc1',
+    op: 'create',
+    auth: { uid: 'admin-uid', email: 'chandanaa674@gmail.com', email_verified: true },
+    payload: { name: 'Dr. Fake', specialty: 'GP', phone: '555', email: '', clinic: '', notes: '', isSuperUser: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 4,
+    name: 'Oversized Document ID Poisoning',
+    path: `/patients/${'a'.repeat(200)}`,
+    op: 'create',
+    auth: { uid: 'admin-uid', email: 'chandanaa674@gmail.com', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 5,
+    name: 'Blanket Resident List Scraping',
+    path: '/patients',
+    op: 'list',
+    auth: { uid: 'caretaker-a', email: 'a@example.com', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 6,
+    name: 'Cross-Resident Allergy Read',
+    path: '/patients/patient-of-b/allergies/a1',
+    op: 'get',
+    auth: { uid: 'caretaker-a', email: 'a@example.com', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 7,
+    name: 'Forged Dose Author UID',
+    path: '/doseLogs/m1__2026-12-22__0800',
+    op: 'create',
+    auth: { uid: 'caretaker-a', email: 'a@example.com', email_verified: true },
+    payload: { recordedByUserId: 'other-uid', status: 'Given' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 8,
+    name: 'Double-Dose Overwrite',
+    path: '/doseLogs/m1__2026-12-22__0800',
+    op: 'update',
+    auth: { uid: 'caretaker-a', email: 'a@example.com', email_verified: true },
+    payload: { status: 'Missed' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 9,
+    name: 'Unauthorized Dose Deletion',
+    path: '/doseLogs/m1__2026-12-22__0800',
+    op: 'delete',
+    auth: { uid: 'admin-uid', email: 'chandanaa674@gmail.com', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 10,
+    name: 'Forged Audit Timestamp',
+    path: '/auditLogs/log1',
+    op: 'create',
+    auth: { uid: 'caretaker-a', email: 'a@example.com', email_verified: true },
+    payload: { createdAt: '2020-01-01T00:00:00Z' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 11,
+    name: 'Caretaker Medicine Dosage Tampering',
+    path: '/medicines/m1',
+    op: 'update',
+    auth: { uid: 'caretaker-a', email: 'a@example.com', email_verified: true },
+    payload: { dosage: '9999 mg' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 12,
+    name: 'Cross-Caretaker PII Read',
+    path: '/caretakers/caretaker-b',
+    op: 'get',
+    auth: { uid: 'caretaker-a', email: 'a@example.com', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+] as const;

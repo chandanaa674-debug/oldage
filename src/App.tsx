@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { apiRequest, setAuthToken, setUnauthorizedHandler } from './api/client';
+import { onAuthStateChanged, signOut } from 'firebase/auth';
+import { Database } from 'lucide-react';
+import { apiRequest, getDataMode, setAuthToken, setDataMode, setUnauthorizedHandler } from './api/client';
 import { Layout } from './components/Layout';
 import { ToastStack, type ToastMessage } from './components/Toast';
+import { auth } from './firebase';
 import { AuditLogPage } from './pages/AuditLogPage';
 import { AuthPage } from './pages/AuthPage';
 import { CaretakersPage } from './pages/CaretakersPage';
@@ -12,6 +15,12 @@ import { PatientProfilePage } from './pages/PatientProfilePage';
 import { PatientsPage } from './pages/PatientsPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { SchedulePage } from './pages/SchedulePage';
+import {
+  fsIsSampleSeeded,
+  fsSeedSampleDataOnce,
+  resolveFirebaseUserProfile,
+  setFirestoreActor,
+} from './services/firestoreRepo';
 import type { AppPage, AuthUser } from './types';
 
 const PAGE_META: Record<AppPage, { title: string; subtitle: string }> = {
@@ -34,6 +43,9 @@ export default function App() {
   const [selectedPatientId, setSelectedPatientId] = useState<string>('');
   const [schedulePatientFilter, setSchedulePatientFilter] = useState<string>('');
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [canSeedFirestore, setCanSeedFirestore] = useState(false);
+  const [seeding, setSeeding] = useState(false);
+  const [refreshTick, setRefreshTick] = useState(0);
 
   const pushToast = useCallback((tone: ToastMessage['tone'], text: string) => {
     const id = Date.now() + Math.floor(Math.random() * 1000);
@@ -48,7 +60,10 @@ export default function App() {
 
   const clearSession = useCallback(() => {
     setAuthToken(null);
+    setFirestoreActor(null);
+    setDataMode('server');
     setUser(null);
+    setCanSeedFirestore(false);
     setActivePage('dashboard');
     setSelectedPatientId('');
     setSchedulePatientFilter('');
@@ -56,34 +71,94 @@ export default function App() {
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
-      clearSession();
-      pushToast('info', 'Your session expired. Please sign in again.');
+      if (getDataMode() === 'server') {
+        clearSession();
+        pushToast('info', 'Your session expired. Please sign in again.');
+      }
     });
     return () => setUnauthorizedHandler(null);
   }, [clearSession, pushToast]);
 
   useEffect(() => {
-    apiRequest<{ setupRequired: boolean }>('/api/auth/status')
-      .then((res) => setSetupRequired(res.setupRequired))
-      .catch(() => setSetupRequired(false))
-      .finally(() => setBooting(false));
-  }, []);
+    let active = true;
+    const statusPromise = fetch('/api/auth/status')
+      .then((r) => (r.ok ? r.json() : { setupRequired: false }))
+      .then((data: { setupRequired?: boolean }) => {
+        if (active) setSetupRequired(Boolean(data.setupRequired));
+      })
+      .catch(() => undefined);
 
-  function handleAuthenticated(token: string, loggedInUser: AuthUser) {
-    setAuthToken(token);
-    setSetupRequired(false);
+    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+      await statusPromise;
+      if (!active) return;
+      if (fbUser) {
+        try {
+          const profile = await resolveFirebaseUserProfile(fbUser);
+          if (!active) return;
+          setDataMode('firestore');
+          setFirestoreActor(profile);
+          setUser(profile);
+          if (profile.role === 'admin') {
+            const seeded = await fsIsSampleSeeded();
+            if (active) setCanSeedFirestore(!seeded);
+          }
+        } catch (err) {
+          if (active) {
+            pushToast('error', err instanceof Error ? err.message : 'Unable to load Firebase profile.');
+            await signOut(auth).catch(() => undefined);
+          }
+        }
+      }
+      if (active) setBooting(false);
+    });
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [pushToast]);
+
+  async function handleAuthenticated(token: string, loggedInUser: AuthUser, mode: 'server' | 'firestore') {
+    setDataMode(mode);
+    if (mode === 'firestore') {
+      setAuthToken(null);
+      setFirestoreActor(loggedInUser);
+      if (loggedInUser.role === 'admin') {
+        const seeded = await fsIsSampleSeeded();
+        setCanSeedFirestore(!seeded);
+      }
+    } else {
+      setFirestoreActor(null);
+      setAuthToken(token);
+      setCanSeedFirestore(false);
+      setSetupRequired(false);
+    }
     setUser(loggedInUser);
     setActivePage('dashboard');
     pushToast('success', `Welcome back, ${loggedInUser.name}.`);
   }
 
   async function handleLogout() {
-    try {
-      await apiRequest('/api/auth/logout', { method: 'POST' });
-    } catch {
-      // Clear local session regardless
+    if (getDataMode() === 'firestore') {
+      await signOut(auth).catch(() => undefined);
+    } else {
+      await apiRequest('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
     }
     clearSession();
+  }
+
+  async function handleSeedFirestoreSamples() {
+    setSeeding(true);
+    try {
+      await fsSeedSampleDataOnce();
+      setCanSeedFirestore(false);
+      setRefreshTick((t) => t + 1);
+      pushToast('success', 'Clearly fake sample data saved to Cloud Firestore.');
+    } catch (err) {
+      pushToast('error', err instanceof Error ? err.message : 'Unable to load sample data.');
+    } finally {
+      setSeeding(false);
+    }
   }
 
   function handleNavigate(page: AppPage, patientId?: string) {
@@ -118,6 +193,18 @@ export default function App() {
   }
 
   const meta = PAGE_META[activePage];
+  const headerAction =
+    canSeedFirestore && user.role === 'admin' ? (
+      <button
+        type="button"
+        disabled={seeding}
+        onClick={handleSeedFirestoreSamples}
+        className="h-10 px-4 rounded-xl border border-teal-border bg-teal-soft text-teal-deep text-sm font-semibold hover:bg-teal-border/40 inline-flex items-center gap-2 whitespace-nowrap disabled:opacity-60"
+      >
+        <Database className="h-4 w-4" aria-hidden="true" />
+        {seeding ? 'Loading...' : 'Load Sample Data'}
+      </button>
+    ) : undefined;
 
   return (
     <>
@@ -128,12 +215,14 @@ export default function App() {
         onLogout={handleLogout}
         pageTitle={meta.title}
         pageSubtitle={meta.subtitle}
+        headerAction={headerAction}
       >
         {activePage === 'dashboard' && (
-          <DashboardPage user={user} onNavigate={handleNavigate} onError={handleError} />
+          <DashboardPage key={refreshTick} user={user} onNavigate={handleNavigate} onError={handleError} />
         )}
         {activePage === 'schedule' && (
           <SchedulePage
+            key={refreshTick}
             initialPatientId={schedulePatientFilter}
             onOpenProfile={(pid) => handleNavigate('patient-profile', pid)}
             onToast={pushToast}
@@ -141,6 +230,7 @@ export default function App() {
         )}
         {activePage === 'patients' && (
           <PatientsPage
+            key={refreshTick}
             user={user}
             onOpenProfile={(pid) => handleNavigate('patient-profile', pid)}
             onToast={pushToast}
@@ -148,6 +238,7 @@ export default function App() {
         )}
         {activePage === 'patient-profile' && selectedPatientId && (
           <PatientProfilePage
+            key={`${selectedPatientId}-${refreshTick}`}
             patientId={selectedPatientId}
             user={user}
             onBack={() => handleNavigate('patients')}
@@ -155,15 +246,15 @@ export default function App() {
             onToast={pushToast}
           />
         )}
-        {activePage === 'medicines' && <MedicinesPage user={user} onToast={pushToast} />}
+        {activePage === 'medicines' && <MedicinesPage key={refreshTick} user={user} onToast={pushToast} />}
         {activePage === 'caretakers' && user.role === 'admin' && (
-          <CaretakersPage onToast={pushToast} />
+          <CaretakersPage key={refreshTick} onToast={pushToast} />
         )}
         {activePage === 'doctors' && user.role === 'admin' && (
-          <DoctorsPage onToast={pushToast} />
+          <DoctorsPage key={refreshTick} onToast={pushToast} />
         )}
-        {activePage === 'reports' && <ReportsPage onToast={pushToast} />}
-        {activePage === 'audit' && user.role === 'admin' && <AuditLogPage onToast={pushToast} />}
+        {activePage === 'reports' && <ReportsPage key={refreshTick} onToast={pushToast} />}
+        {activePage === 'audit' && user.role === 'admin' && <AuditLogPage key={refreshTick} onToast={pushToast} />}
       </Layout>
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
     </>

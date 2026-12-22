@@ -11,6 +11,7 @@ import {
 import { seedSampleData } from '../db/seed.ts';
 import type { DoseStatus, FoodTiming, SeverityLevel, ShiftType } from '../db/types.ts';
 import { requireAuth, requireRole } from '../middleware/auth.ts';
+import { requireSessionOrFirebaseAuth } from '../middleware/firebaseVerify.ts';
 import { checkAllergyMatches } from '../services/allergyCheck.ts';
 import { streamMonthlyReportPdf, streamPatientHistoryPdf } from '../services/pdfReports.ts';
 import { storageAdapter } from '../services/storage.ts';
@@ -101,6 +102,15 @@ function asDoseStatus(value: unknown): DoseStatus {
   if (s === 'Given' || s === 'Missed' || s === 'Refused') return s;
   throw new ValidationError('Status must be Given, Missed, or Refused.');
 }
+
+// ---------- Health Check (for Render) ----------
+apiRouter.get('/health', (_req, res) => {
+  res.json({
+    ok: true,
+    service: 'MedMinder',
+    today: getTodayIso(),
+  });
+});
 
 // ---------- Auth & First-Run Setup ----------
 apiRouter.get('/auth/status', (_req, res) => {
@@ -817,6 +827,32 @@ apiRouter.get('/reports/monthly/pdf', requireAuth, (req, res) => {
       patientId || 'all',
       `Exported monthly medication PDF report for ${yearMonth} (${scopeLabel})`
     );
+    streamMonthlyReportPdf(res, report, scopeLabel);
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+// ---------- Render PDF Reports from Firestore Data ----------
+apiRouter.post('/reports/render/patient-pdf', requireSessionOrFirebaseAuth, (req, res) => {
+  try {
+    const profile = req.body?.profile;
+    if (!profile || !profile.patient || !profile.patient.name) {
+      throw new ValidationError('Invalid resident profile data for PDF export.');
+    }
+    streamPatientHistoryPdf(res, profile);
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+apiRouter.post('/reports/render/monthly-pdf', requireSessionOrFirebaseAuth, (req, res) => {
+  try {
+    const report = req.body?.report;
+    const scopeLabel = asString(req.body?.scopeLabel) || 'All residents';
+    if (!report || !report.yearMonth || !Array.isArray(report.logs)) {
+      throw new ValidationError('Invalid monthly report data for PDF export.');
+    }
     streamMonthlyReportPdf(res, report, scopeLabel);
   } catch (err) {
     handleError(res, err);

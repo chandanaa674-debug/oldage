@@ -1,5 +1,12 @@
+import { routeFirestoreRequest } from '../services/dataRouter';
+import { fsGetMonthlyReport, fsGetPatientProfile } from '../services/firestoreRepo';
+import { auth } from '../firebase';
+
+export type DataMode = 'server' | 'firestore';
+
 // Session token lives strictly in JS memory — never stored in localStorage or sessionStorage.
 let memoryToken: string | null = null;
+let dataMode: DataMode = 'server';
 let onUnauthorizedHandler: (() => void) | null = null;
 
 export function setAuthToken(token: string | null): void {
@@ -8,6 +15,14 @@ export function setAuthToken(token: string | null): void {
 
 export function getAuthToken(): string | null {
   return memoryToken;
+}
+
+export function setDataMode(mode: DataMode): void {
+  dataMode = mode;
+}
+
+export function getDataMode(): DataMode {
+  return dataMode;
 }
 
 export function setUnauthorizedHandler(handler: (() => void) | null): void {
@@ -26,6 +41,16 @@ export async function apiRequest<T>(
   path: string,
   options: RequestInit = {}
 ): Promise<T> {
+  // Route data requests to Cloud Firestore when signed in via Google
+  if (
+    dataMode === 'firestore' &&
+    !path.startsWith('/api/auth/') &&
+    !path.startsWith('/api/health') &&
+    !path.startsWith('/api/reports/render/')
+  ) {
+    return (await routeFirestoreRequest(path, options)) as T;
+  }
+
   const headers = new Headers(options.headers || {});
   if (memoryToken) {
     headers.set('Authorization', `Bearer ${memoryToken}`);
@@ -46,6 +71,9 @@ export async function apiRequest<T>(
     if (contentType.includes('application/json')) {
       const data = (await res.json().catch(() => null)) as { error?: string } | null;
       if (data?.error) message = data.error;
+    } else if (res.status === 404 && path.startsWith('/api/')) {
+      message =
+        'The backend API (/api) was not found (404). Make sure MedMinder is running via the single Node.js + Express server ("npm run dev" or "npm start"), not as a static site.';
     }
     throw new ApiError(message, res.status);
   }
@@ -69,7 +97,58 @@ export async function fetchAuthenticatedBlobUrl(path: string): Promise<string> {
   return URL.createObjectURL(blob);
 }
 
+function triggerBlobDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export async function downloadAuthenticatedFile(path: string, fallbackFilename: string): Promise<void> {
+  // In Firestore mode, fetch records from Firestore and ask Express PDFKit endpoint to render PDF
+  if (dataMode === 'firestore') {
+    const idToken = auth.currentUser ? await auth.currentUser.getIdToken() : '';
+    const patientPdfMatch = path.match(/^\/api\/reports\/patient\/([^/]+)\/pdf$/);
+    if (patientPdfMatch) {
+      const profile = await fsGetPatientProfile(patientPdfMatch[1]);
+      const res = await fetch('/api/reports/render/patient-pdf', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+        },
+        body: JSON.stringify({ profile }),
+      });
+      if (!res.ok) throw new ApiError('Unable to generate PDF report.', res.status);
+      triggerBlobDownload(await res.blob(), `MedMinder_Patient_History_${profile.patient.name.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`);
+      return;
+    }
+
+    if (path.startsWith('/api/reports/monthly/pdf')) {
+      const url = new URL(path, 'http://local');
+      const month = url.searchParams.get('month') || getTodayLocalIso().slice(0, 7);
+      const patientId = url.searchParams.get('patientId') || undefined;
+      const report = await fsGetMonthlyReport(month, patientId);
+      const res = await fetch('/api/reports/render/monthly-pdf', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+        },
+        body: JSON.stringify({ report, scopeLabel: patientId ? 'Selected resident' : 'All accessible residents' }),
+      });
+      if (!res.ok) throw new ApiError('Unable to generate monthly PDF report.', res.status);
+      triggerBlobDownload(await res.blob(), `MedMinder_Monthly_Report_${month}.pdf`);
+      return;
+    }
+
+    throw new ApiError('File downloads are available for PDF reports in Cloud Firestore mode.', 400);
+  }
+
   const headers = new Headers();
   if (memoryToken) {
     headers.set('Authorization', `Bearer ${memoryToken}`);
@@ -88,16 +167,7 @@ export async function downloadAuthenticatedFile(path: string, fallbackFilename: 
   const disposition = res.headers.get('content-disposition') || '';
   const match = disposition.match(/filename="?([^";]+)"?/i);
   const filename = match?.[1] || fallbackFilename;
-
-  const blob = await res.blob();
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  triggerBlobDownload(await res.blob(), filename);
 }
 
 export function getTodayLocalIso(): string {

@@ -1,0 +1,242 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted registry document marking a Firebase Auth UID as a MedMinder administrator.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 200 },
+        "name": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "name", "role", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Role mapping for signed-in MedMinder users (Admin or Caretaker).",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 200 },
+        "name": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "caretaker"] },
+        "caretakerId": { "type": "string", "maxLength": 128 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "name", "role", "active", "createdAt", "updatedAt"]
+    },
+    "Doctor": {
+      "title": "Doctor",
+      "description": "Prescribing physician reference record (doctors do not log in).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "specialty": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 200 },
+        "clinic": { "type": "string", "maxLength": 160 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "specialty", "phone", "email", "clinic", "notes", "createdAt", "updatedAt"]
+    },
+    "Caretaker": {
+      "title": "Caretaker",
+      "description": "Care home staff member who sees assigned residents and records doses.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 240 },
+        "shift": { "type": "string", "enum": ["Morning", "Evening", "Night", "Rotating"] },
+        "joiningDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "authUid": { "type": "string", "maxLength": 128 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "email", "phone", "address", "shift", "joiningDate", "active", "createdAt", "updatedAt"]
+    },
+    "Patient": {
+      "title": "Patient",
+      "description": "Old age home resident profile with emergency contacts and staff assignments.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "age": { "type": "number" },
+        "gender": { "type": "string", "enum": ["Female", "Male", "Other"] },
+        "bloodGroup": { "type": "string", "maxLength": 10 },
+        "roomNumber": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "bedNumber": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "admissionDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "emergencyContactName": { "type": "string", "maxLength": 120 },
+        "emergencyContactPhone": { "type": "string", "maxLength": 40 },
+        "familyContactName": { "type": "string", "maxLength": 120 },
+        "familyContactPhone": { "type": "string", "maxLength": 40 },
+        "doctorId": { "type": "string", "maxLength": 128 },
+        "caretakerId": { "type": "string", "maxLength": 128 },
+        "assignedAuthUid": { "type": "string", "maxLength": 128 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["Active", "Discharged"] },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "age", "gender", "bloodGroup", "roomNumber", "bedNumber", "admissionDate", "emergencyContactName", "emergencyContactPhone", "familyContactName", "familyContactPhone", "status", "notes", "createdAt", "updatedAt"]
+    },
+    "PatientDisease": {
+      "title": "PatientDisease",
+      "description": "Existing medical condition recorded under a resident.",
+      "type": "object",
+      "properties": {
+        "patientId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "diagnosedDate": { "type": "string", "maxLength": 10 },
+        "severity": { "type": "string", "enum": ["Mild", "Moderate", "Severe"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "reportFileName": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["patientId", "name", "diagnosedDate", "severity", "notes", "createdAt"]
+    },
+    "PatientAllergy": {
+      "title": "PatientAllergy",
+      "description": "Recorded allergy for a resident displayed prominently for medication safety.",
+      "type": "object",
+      "properties": {
+        "patientId": { "type": "string", "maxLength": 128 },
+        "allergen": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "reaction": { "type": "string", "maxLength": 240 },
+        "severity": { "type": "string", "enum": ["Mild", "Moderate", "Severe"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["patientId", "allergen", "reaction", "severity", "notes", "createdAt"]
+    },
+    "Medicine": {
+      "title": "Medicine",
+      "description": "Doctor-prescribed medication schedule and stock count for a resident.",
+      "type": "object",
+      "properties": {
+        "patientId": { "type": "string", "maxLength": 128 },
+        "patientName": { "type": "string", "maxLength": 120 },
+        "roomNumber": { "type": "string", "maxLength": 20 },
+        "bedNumber": { "type": "string", "maxLength": 20 },
+        "assignedAuthUid": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "dosage": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "timing": { "type": "array" },
+        "foodTiming": { "type": "string", "enum": ["Before Food", "After Food", "With Food", "Anytime"] },
+        "startDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "endDate": { "type": "string", "maxLength": 10 },
+        "expiryDate": { "type": "string", "maxLength": 10 },
+        "doctorId": { "type": "string", "maxLength": 128 },
+        "doctorName": { "type": "string", "maxLength": 120 },
+        "stockQuantity": { "type": "number" },
+        "lowStockThreshold": { "type": "number" },
+        "instructions": { "type": "string", "maxLength": 500 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["patientId", "patientName", "name", "dosage", "timing", "foodTiming", "startDate", "stockQuantity", "lowStockThreshold", "instructions", "active", "createdAt", "updatedAt"]
+    },
+    "DoseLog": {
+      "title": "DoseLog",
+      "description": "Immutable medication administration log keyed deterministically to prevent double marking.",
+      "type": "object",
+      "properties": {
+        "patientId": { "type": "string", "maxLength": 128 },
+        "medicineId": { "type": "string", "maxLength": 128 },
+        "assignedAuthUid": { "type": "string", "maxLength": 128 },
+        "scheduledDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "scheduledTime": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$", "maxLength": 5 },
+        "status": { "type": "string", "enum": ["Given", "Missed", "Refused"] },
+        "recordedAt": { "type": "string", "format": "date-time" },
+        "recordedByUserId": { "type": "string", "maxLength": 128 },
+        "recordedByName": { "type": "string", "maxLength": 120 },
+        "reason": { "type": "string", "maxLength": 400 },
+        "allergyOverrideNote": { "type": "string", "maxLength": 400 }
+      },
+      "required": ["patientId", "medicineId", "scheduledDate", "scheduledTime", "status", "recordedAt", "recordedByUserId", "recordedByName", "reason", "allergyOverrideNote"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Append-only audit history of who changed what and when.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 120 },
+        "userRole": { "type": "string", "enum": ["admin", "caretaker"] },
+        "action": { "type": "string", "maxLength": 64 },
+        "entityType": { "type": "string", "maxLength": 40 },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "userRole", "action", "entityType", "entityId", "summary", "createdAt"]
+    },
+    "MetaState": {
+      "title": "MetaState",
+      "description": "Sentinel flags such as whether sample data has been seeded.",
+      "type": "object",
+      "properties": {
+        "seeded": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["seeded", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted admin UID registry."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles and RBAC role assignment."
+    },
+    "/doctors/{doctorId}": {
+      "schema": { "$ref": "#/entities/Doctor" },
+      "description": "Doctor reference records (no login)."
+    },
+    "/caretakers/{caretakerId}": {
+      "schema": { "$ref": "#/entities/Caretaker" },
+      "description": "Caretaker profiles with PII restricted to admin or owner."
+    },
+    "/patients/{patientId}": {
+      "schema": { "$ref": "#/entities/Patient" },
+      "description": "Resident profiles restricted to admin or assigned caretaker."
+    },
+    "/patients/{patientId}/diseases/{diseaseId}": {
+      "schema": { "$ref": "#/entities/PatientDisease" },
+      "description": "Existing conditions subcollection under a resident."
+    },
+    "/patients/{patientId}/allergies/{allergyId}": {
+      "schema": { "$ref": "#/entities/PatientAllergy" },
+      "description": "Allergies subcollection under a resident."
+    },
+    "/medicines/{medicineId}": {
+      "schema": { "$ref": "#/entities/Medicine" },
+      "description": "Prescribed medicines scoped to admin or assigned caretaker."
+    },
+    "/doseLogs/{doseId}": {
+      "schema": { "$ref": "#/entities/DoseLog" },
+      "description": "Immutable dose logs keyed by medicineId__date__time to prevent duplicates."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only audit trail readable by admins only."
+    },
+    "/meta/{docId}": {
+      "schema": { "$ref": "#/entities/MetaState" },
+      "description": "Sentinel flags for one-time sample seeding."
+    }
+  }
+}
